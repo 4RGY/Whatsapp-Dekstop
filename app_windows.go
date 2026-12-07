@@ -362,18 +362,25 @@ func isWindowsSystemDarkTheme() bool {
 }
 
 func applyNativeThemeWin(hwnd uintptr, theme string) {
+	// AMOLED is treated as dark (acrylic + dark frame) with a pure-black
+	// caption so the titlebar matches the near-black content surface.
+	isAmoled := theme == "amoled"
 	isDark := false
 	if theme == "system" {
 		isDark = isWindowsSystemDarkTheme()
 	} else {
-		isDark = (theme == "dark")
+		isDark = isAmoled || (theme == "dark")
 	}
 
 	darkMode := int32(0)
 	captionColor := uint32(0x00F5F2F0) // WhatsApp Light Header: RGB(240, 242, 245) -> 0x00BBGGRR = 0x00F5F2F0
 	textColor := uint32(0x00211B11)    // WhatsApp Dark Text: RGB(17, 27, 33) -> 0x00BBGGRR = 0x00211B11
 
-	if isDark {
+	if isAmoled {
+		darkMode = 1
+		captionColor = 0x00000000 // pure black caption for AMOLED
+		textColor = 0x00FFFFFF    // White text
+	} else if isDark {
 		darkMode = 1
 		captionColor = 0x00211B11 // WhatsApp Dark Header: RGB(17, 27, 33) -> 0x00BBGGRR = 0x00211B11
 		textColor = 0x00FFFFFF    // White text
@@ -403,6 +410,29 @@ func applyNativeThemeWin(hwnd uintptr, theme string) {
 		uintptr(unsafe.Pointer(&textColor)),
 		unsafe.Sizeof(textColor),
 	)
+
+	// ALIO (Option A): acrylic system backdrop on the window itself, so the
+	// titlebar and frame pick up the DWM blur. The WebView2 surface keeps its
+	// own solid background, so the chat content stays crisp and readable —
+	// this is window-chrome acrylic only, not content-behind blur.
+	if isDark {
+		backdrop := uint32(dwmBackdropAcrylic)
+		procDwmSetAttr.Call(
+			hwnd,
+			uintptr(dwmwaSystemBackdrop),
+			uintptr(unsafe.Pointer(&backdrop)),
+			unsafe.Sizeof(backdrop),
+		)
+		// Border tinted with the ALIO accent so the acrylic frame reads as a
+		// deliberate design choice rather than an OS default.
+		border := uint32(0x00FF5B2B) // 0x00BBGGRR = ALIO #2b5bff
+		procDwmSetAttr.Call(
+			hwnd,
+			uintptr(dwmwaBorderColor),
+			uintptr(unsafe.Pointer(&border)),
+			unsafe.Sizeof(border),
+		)
+	}
 }
 
 func checkSingleInstance() (uintptr, bool) {
@@ -864,6 +894,14 @@ func runApp() {
 
 		// Page-side diagnostics (drag & drop, document preview, switch steps).
 		_ = w.Bind("waDiagNative", diagLogFromPage)
+
+		// ALIO AMOLED: the page asks once at boot whether the pure-black
+		// palette should be applied. Reading settings here (instead of
+		// embedding a constant) means a theme change is picked up on the next
+		// reload without rebuilding.
+		_ = w.Bind("waAlioAmoled", func() bool {
+			return loadSettings().Theme == "amoled"
+		})
 
 		_ = w.Bind("releaseMemoryNative", func() {
 			// Note: do NOT call w.Suspend() here. The webview2 vendor library already

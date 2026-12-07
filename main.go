@@ -4432,7 +4432,7 @@ func getInitScript(ua string) string {
 				while (themeReapplyTimers.length) clearTimeout(themeReapplyTimers.pop());
 				[0, 350, 1200, 2600].forEach(function(delay) {
 					themeReapplyTimers.push(setTimeout(function() {
-						var isDark = currentTheme === 'system' ? getSystemIsDark() : currentTheme === 'dark';
+						var isDark = currentTheme === 'system' ? getSystemIsDark() : themeIsDark(currentTheme);
 						applyThemeClasses(isDark);
 						persistThemePreference(currentTheme, isDark);
 						if (window.syncToolbarBtnTheme) window.syncToolbarBtnTheme(isDark);
@@ -4441,9 +4441,14 @@ func getInitScript(ua string) string {
 				});
 			}
 
+			function themeIsDark(theme) {
+				// AMOLED shares the dark chrome; only the page palette differs.
+				return theme === 'dark' || theme === 'amoled';
+			}
+
 			function applyThemeToDOM(theme) {
 				currentTheme = theme;
-				var isDark = (theme === 'system') ? getSystemIsDark() : (theme === 'dark');
+				var isDark = (theme === 'system') ? getSystemIsDark() : themeIsDark(theme);
 
 				// 1. Update the document immediately for our controls and current page.
 				applyThemeClasses(isDark);
@@ -4472,7 +4477,7 @@ func getInitScript(ua string) string {
 			};
 
 			window.setAppTheme = function(theme) {
-				if (theme !== 'dark' && theme !== 'light' && theme !== 'system') {
+				if (theme !== 'dark' && theme !== 'amoled' && theme !== 'light' && theme !== 'system') {
 					theme = 'dark';
 				}
 				themeChoiceVersion++;
@@ -4480,7 +4485,7 @@ func getInitScript(ua string) string {
 				if (window.setAppThemeNative) {
 					Promise.resolve(window.setAppThemeNative(theme)).catch(function() {});
 				}
-				showFloatingToast(theme === 'dark' ? 'Theme: Dark' : (theme === 'light' ? 'Theme: Light' : 'Theme: System'));
+				showFloatingToast(theme === 'amoled' ? 'Theme: AMOLED' : (theme === 'dark' ? 'Theme: Dark' : (theme === 'light' ? 'Theme: Light' : 'Theme: System')));
 				// WhatsApp keeps theme state inside its running application tree. Reload
 				// once after persisting the choice so every engine starts from the same
 				// localStorage state instead of leaving part of the UI in the old theme.
@@ -4554,7 +4559,7 @@ func getInitScript(ua string) string {
 				function restingIconColor() {
 					var isDarkNow = currentTheme === 'system' ?
 						(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) :
-						(currentTheme === 'dark');
+						themeIsDark(currentTheme);
 					return isDarkNow ? '#aebac1' : '#54656f';
 				}
 				btn.style.color = restingIconColor();
@@ -4634,7 +4639,7 @@ func getInitScript(ua string) string {
 					fallback.style.color = isDark ? '#aebac1' : '#54656f';
 					fallback.style.borderColor = isDark ? 'rgba(134,150,160,.45)' : 'rgba(84,101,111,.28)';
 				};
-				window.syncRailSettingsBtnTheme(currentTheme === 'system' ? getSystemIsDark() : currentTheme === 'dark');
+				window.syncRailSettingsBtnTheme(currentTheme === 'system' ? getSystemIsDark() : themeIsDark(currentTheme));
 				fallback.onclick = function(e) {
 					e.preventDefault();
 					e.stopPropagation();
@@ -4715,7 +4720,7 @@ func getInitScript(ua string) string {
 
 				var isDark = currentTheme === 'system' ?
 					(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) :
-					(currentTheme === 'dark');
+					themeIsDark(currentTheme);
 
 				var overlay = document.createElement('div');
 				overlay.id = 'wa-settings-overlay';
@@ -4752,6 +4757,7 @@ func getInitScript(ua string) string {
 					'</div>' +
 					'<div style="display:flex;align-items:center;gap:4px;">' +
 					'  <button id="wa-theme-btn-dark" class="wa-theme-btn" style="padding:5px 10px;border-radius:6px;font-size:11.5px;cursor:pointer;border-width:1px;border-style:solid;font-weight:500;">Dark</button>' +
+					'  <button id="wa-theme-btn-amoled" class="wa-theme-btn" style="padding:5px 10px;border-radius:6px;font-size:11.5px;cursor:pointer;border-width:1px;border-style:solid;font-weight:500;">AMOLED</button>' +
 					'  <button id="wa-theme-btn-light" class="wa-theme-btn" style="padding:5px 10px;border-radius:6px;font-size:11.5px;cursor:pointer;border-width:1px;border-style:solid;font-weight:500;">Light</button>' +
 					'  <button id="wa-theme-btn-system" class="wa-theme-btn" style="padding:5px 10px;border-radius:6px;font-size:11.5px;cursor:pointer;border-width:1px;border-style:solid;font-weight:500;">System</button>' +
 					'</div>';
@@ -5043,7 +5049,7 @@ func getInitScript(ua string) string {
 					btnDone.style.color = textPri;
 
 					// Theme segment buttons
-					['dark', 'light', 'system'].forEach(function(mode) {
+					['dark', 'amoled', 'light', 'system'].forEach(function(mode) {
 						var tBtn = document.getElementById('wa-theme-btn-' + mode);
 						if (tBtn) {
 							var active = (currentTheme === mode);
@@ -5058,7 +5064,7 @@ func getInitScript(ua string) string {
 				function updateBadges() {
 					var isThemeDark = currentTheme === 'system' ?
 						(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) :
-						(currentTheme === 'dark');
+						themeIsDark(currentTheme);
 					var accent = isThemeDark ? '#00a884' : '#008069';
 
 					var privActive = window.isPrivacyModeActive ? window.isPrivacyModeActive() : false;
@@ -5174,6 +5180,10 @@ func getInitScript(ua string) string {
 				// Hook Theme Segmented Control
 				document.getElementById('wa-theme-btn-dark').onclick = function() {
 					window.setAppTheme('dark');
+					updateBadges();
+				};
+				document.getElementById('wa-theme-btn-amoled').onclick = function() {
+					window.setAppTheme('amoled');
 					updateBadges();
 				};
 				document.getElementById('wa-theme-btn-light').onclick = function() {
@@ -5533,7 +5543,7 @@ func getInitScript(ua string) string {
 			setTimeout(mount, 4000);
 		});
 
-	` + "\n" + getOnboardingScript()
+	` + "\n" + getOnboardingScript() + alioThemeScript()
 	// Single source of truth: every UI version string flows from appVersion
 	// (overridable at link time via -ldflags "-X main.appVersion=...").
 	return strings.ReplaceAll(script, "__WA_APP_VERSION__", appVersion)

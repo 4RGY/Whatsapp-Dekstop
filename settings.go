@@ -352,7 +352,9 @@ func setIdleMemoryReload(enabled bool) bool {
 }
 
 func saveTheme(theme string) string {
-	if theme != "dark" && theme != "light" && theme != "system" {
+	// "amoled" is an ALIO addition: same dark frame as "dark", but the page
+	// overlay switches to a pure-black palette (see custom_alio_windows.go).
+	if theme != "dark" && theme != "light" && theme != "system" && theme != "amoled" {
 		theme = "dark"
 	}
 	s := loadSettings()
